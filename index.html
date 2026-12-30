@@ -47,11 +47,11 @@
 
     /* The HUD's ammo bar, loaded bullet by bullet. Both sheets are 31x24: left, center and right slot side by side. */
     #ammo {
-      --s: calc(2 * var(--px));
+      --s: var(--px);
       position: absolute;
       left: 0;
       right: 0;
-      top: calc(226 * var(--px));
+      top: calc(240 * var(--px));
       display: flex;
       justify-content: center;
     }
@@ -74,7 +74,7 @@
       position: absolute;
       left: 0;
       right: 0;
-      top: calc(278 * var(--px));
+      top: calc(268 * var(--px));
       text-align: center;
       font-size: calc(16 * var(--px));
       line-height: 1;
@@ -87,12 +87,12 @@
     #play {
       position: absolute;
       left: calc(260 * var(--px));
-      top: calc(236 * var(--px));
+      top: calc(235 * var(--px));
       width: calc(120 * var(--px));
-      height: calc(36 * var(--px));
-      border: calc(10 * var(--px)) solid transparent;
-      border-image: url("art/button.png") 10 fill;
-      background: none;
+      height: calc(38 * var(--px));
+      border: none;
+      /* One image at the button's size, not a border-image: its slices showed gaps while scaled. */
+      background: url("art/button.png") 0 0 / 100% 100%;
       font: calc(16 * var(--px)) / 1 monogram, monospace;
       color: #000;
       display: flex;
@@ -102,7 +102,9 @@
       outline: none;
     }
 
-    #play:hover, #play:focus-visible { border-image-source: url("art/button-hover.png"); transform: scale(1.05); }
+    #play:hover, #play:focus-visible { background-image: url("art/button-hover.png"); transform: scale(1.05); }
+    /* Preloaded, so the first hover doesn't blink. */
+    #play::after { content: url("art/button-hover.png"); position: absolute; visibility: hidden; }
     #play:active { transform: scale(0.95); }
     [hidden] { display: none !important; }
   </style>
