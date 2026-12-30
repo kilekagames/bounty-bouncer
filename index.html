@@ -4,14 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Bounty Bouncer</title>
-  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="icon" type="image/png" href="art/logo.png">
   <style>
+    @font-face { font-family: monogram; src: url("art/monogram-extended.ttf"); }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
+    /* --px: one pixel of the game's art (the arena is 640x360 of them), in the largest 16:9 box that fits. */
+    :root { --px: min(100vw / 640, 100vh / 360); }
+
     body {
-      background: #181425;
-      color: #ffa214;
-      font-family: 'Courier New', monospace;
+      background: #000;
       height: 100vh;
       overflow: hidden;
       display: flex;
@@ -19,69 +22,107 @@
       justify-content: center;
     }
 
-    /* Largest 16:9 box that fits the window: the arena is built for that aspect. */
-    #unity-container {
-      width: min(100vw, 177.778vh);
-      height: min(100vh, 56.25vw);
-      position: relative;
-      background: #000;
-    }
+    #stage { width: calc(640 * var(--px)); height: calc(360 * var(--px)); position: relative; }
 
     /* No cursor rule here: the game installs its own (BrowserCursor.jslib). */
     #unity-canvas { width: 100%; height: 100%; display: block; outline: none; }
 
-    .overlay {
-      position: fixed;
+    /* Loading screen, all of it the game's own art: Red Desert, the boss health bar, the primary button. */
+    #loading {
+      position: absolute;
       inset: 0;
-      background: #181425;
+      background: url("art/background.png") 0 0 / 100% 100%;
+      image-rendering: pixelated;
+      cursor: url("art/cursor.png") 1 1, default;
+      font-family: monogram, monospace;
+      color: #fff;
+    }
+
+    #logo {
+      position: absolute;
+      left: calc(192 * var(--px));
+      top: calc(36 * var(--px));
+      width: calc(256 * var(--px));
+    }
+
+    #bar {
+      position: absolute;
+      left: calc(170 * var(--px));
+      top: calc(238 * var(--px));
+      width: calc(300 * var(--px));
+      height: calc(32 * var(--px));
+      background: url("art/bar-frame.png") 0 0 / 100% 100%;
+    }
+
+    /* Clips the fill; its width runs over the fill's drawn columns only (FILL_START to FILL_END below). */
+    #bar-fill {
+      height: 100%;
+      width: 0;
+      background: url("art/bar-fill.png") 0 0 / calc(300 * var(--px)) 100% no-repeat;
+    }
+
+    #message {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: calc(272 * var(--px));
+      text-align: center;
+      font-size: calc(16 * var(--px));
+      line-height: 1;
+      --o: var(--px);
+      text-shadow: var(--o) 0 #000, calc(-1 * var(--o)) 0 #000, 0 var(--o) #000, 0 calc(-1 * var(--o)) #000,
+        var(--o) var(--o) #000, calc(-1 * var(--o)) var(--o) #000, var(--o) calc(-1 * var(--o)) #000,
+        calc(-1 * var(--o)) calc(-1 * var(--o)) #000;
+    }
+
+    #play {
+      position: absolute;
+      left: calc(260 * var(--px));
+      top: calc(236 * var(--px));
+      width: calc(120 * var(--px));
+      height: calc(36 * var(--px));
+      border: calc(10 * var(--px)) solid transparent;
+      border-image: url("art/button.png") 10 fill;
+      background: none;
+      font: calc(16 * var(--px)) / 1 monogram, monospace;
+      color: #000;
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 32px;
+      cursor: inherit;
+      outline: none;
     }
 
-    .overlay.hidden { display: none; }
-    #start { cursor: pointer; }
-    .logo { width: min(512px, 70vw, 60vh); image-rendering: pixelated; }
-
-    .progress-track {
-      width: min(400px, 60vw);
-      height: 8px;
-      background: rgba(255, 162, 20, 0.2);
-    }
-
-    #progress-fill { height: 100%; width: 0; background: #ffa214; }
-    .message { font-size: 24px; font-weight: bold; letter-spacing: 0.1em; text-align: center; padding: 0 16px; }
+    #play:hover, #play:focus-visible { border-image-source: url("art/button-hover.png"); transform: scale(1.05); }
+    #play:active { transform: scale(0.95); }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <div id="unity-container">
+  <div id="stage">
     <canvas id="unity-canvas" tabindex="-1"></canvas>
-  </div>
-
-  <div id="loading" class="overlay">
-    <img class="logo" src="logo.png" alt="Bounty Bouncer">
-    <div class="progress-track"><div id="progress-fill"></div></div>
-    <div id="loading-text" class="message">0%</div>
-  </div>
-
-  <!-- Browsers block audio until the player interacts with the page. -->
-  <div id="start" class="overlay hidden">
-    <img class="logo" src="logo.png" alt="Bounty Bouncer">
-    <div class="message">CLICK TO START</div>
+    <div id="loading">
+      <img id="logo" src="art/logo.png" alt="Bounty Bouncer">
+      <div id="bar"><div id="bar-fill"></div></div>
+      <div id="message">Loading... 0%</div>
+      <!-- Browsers block audio until the player interacts with the page. -->
+      <button id="play" hidden>PLAY</button>
+    </div>
   </div>
 
   <script>
     var buildUrl = "Build";
     var canvas = document.getElementById("unity-canvas");
     var loading = document.getElementById("loading");
-    var loadingText = document.getElementById("loading-text");
-    var progressFill = document.getElementById("progress-fill");
-    var start = document.getElementById("start");
+    var bar = document.getElementById("bar");
+    var barFill = document.getElementById("bar-fill");
+    var message = document.getElementById("message");
+    var play = document.getElementById("play");
+    // First and last drawn columns of art/bar-fill.png, out of 300.
+    var FILL_START = 28, FILL_END = 297;
 
-    function showError(message) {
-      loadingText.textContent = "Couldn't load the game: " + message;
+    function showError(error) {
+      message.textContent = "Couldn't load the game: " + error;
     }
 
     // File names come from the Unity build folder's name (Builds/WebGL).
@@ -100,14 +141,14 @@
     script.onerror = function () { showError("the loader is missing"); };
     script.onload = function () {
       createUnityInstance(canvas, config, function (progress) {
-        var percent = Math.round(progress * 100) + "%";
-        progressFill.style.width = percent;
-        loadingText.textContent = percent;
+        barFill.style.width = (FILL_START + (FILL_END - FILL_START) * progress) / 3 + "%";
+        message.textContent = "Loading... " + Math.round(progress * 100) + "%";
       }).then(function () {
-        loading.classList.add("hidden");
-        start.classList.remove("hidden");
-        start.addEventListener("click", function () {
-          start.classList.add("hidden");
+        bar.hidden = true;
+        message.hidden = true;
+        play.hidden = false;
+        play.addEventListener("click", function () {
+          loading.hidden = true;
           canvas.focus();
         }, { once: true });
       }).catch(showError);
