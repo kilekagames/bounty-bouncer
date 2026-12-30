@@ -27,7 +27,7 @@
     /* No cursor rule here: the game installs its own (BrowserCursor.jslib). */
     #unity-canvas { width: 100%; height: 100%; display: block; outline: none; }
 
-    /* Loading screen, all of it the game's own art: Red Desert, the boss health bar, the primary button. */
+    /* Loading screen, all of it the game's own art: Red Desert, the revolver bullets, the primary button. */
     #loading {
       position: absolute;
       inset: 0;
@@ -45,27 +45,36 @@
       width: calc(256 * var(--px));
     }
 
-    #bar {
+    /* The HUD's ammo bar, loaded bullet by bullet. Both sheets are 31x24: left, center and right slot side by side. */
+    #ammo {
+      --s: calc(2 * var(--px));
       position: absolute;
-      left: calc(170 * var(--px));
-      top: calc(238 * var(--px));
-      width: calc(300 * var(--px));
-      height: calc(32 * var(--px));
-      background: url("art/bar-frame.png") 0 0 / 100% 100%;
+      left: 0;
+      right: 0;
+      top: calc(226 * var(--px));
+      display: flex;
+      justify-content: center;
     }
 
-    /* Clips the fill; its width runs over the fill's drawn columns only (FILL_START to FILL_END below). */
-    #bar-fill {
-      height: 100%;
-      width: 0;
-      background: url("art/bar-fill.png") 0 0 / calc(300 * var(--px)) 100% no-repeat;
+    .slot, .bullet {
+      width: calc(10 * var(--s));
+      height: calc(24 * var(--s));
+      background: url("art/bullet-slots.png") calc(-10 * var(--s)) 0 / calc(31 * var(--s)) 100%;
     }
+
+    .bullet { background-image: url("art/bullets.png"); visibility: hidden; }
+    .slot:first-child, .slot:first-child .bullet { background-position-x: 0; }
+    .slot:last-child, .slot:last-child .bullet { width: calc(11 * var(--s)); background-position-x: calc(-20 * var(--s)); }
+
+    /* The game's reload pop. */
+    .bullet.loaded { visibility: visible; animation: load 0.15s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    @keyframes load { from { transform: scale(0.4); } }
 
     #message {
       position: absolute;
       left: 0;
       right: 0;
-      top: calc(272 * var(--px));
+      top: calc(278 * var(--px));
       text-align: center;
       font-size: calc(16 * var(--px));
       line-height: 1;
@@ -103,7 +112,7 @@
     <canvas id="unity-canvas" tabindex="-1"></canvas>
     <div id="loading">
       <img id="logo" src="art/logo.png" alt="Bounty Bouncer">
-      <div id="bar"><div id="bar-fill"></div></div>
+      <div id="ammo"></div>
       <div id="message">Loading... 0%</div>
       <!-- Browsers block audio until the player interacts with the page. -->
       <button id="play" hidden>PLAY</button>
@@ -114,12 +123,41 @@
     var buildUrl = "Build";
     var canvas = document.getElementById("unity-canvas");
     var loading = document.getElementById("loading");
-    var bar = document.getElementById("bar");
-    var barFill = document.getElementById("bar-fill");
+    var ammo = document.getElementById("ammo");
     var message = document.getElementById("message");
     var play = document.getElementById("play");
-    // First and last drawn columns of art/bar-fill.png, out of 300.
-    var FILL_START = 28, FILL_END = 297;
+    var BULLETS = 12;
+    var BULLET_INTERVAL = 60; // ms between two bullets, however fast the download goes
+    var bullets = [];
+    for (var i = 0; i < BULLETS; i++) {
+      var slot = ammo.appendChild(document.createElement("div"));
+      slot.className = "slot";
+      var bullet = slot.appendChild(document.createElement("div"));
+      bullet.className = "bullet";
+      bullets.push(bullet);
+    }
+
+    var loadProgress = 0;
+    var loadedBullets = 0;
+    var gameReady = false;
+    var reload = setInterval(function () {
+      if (loadedBullets < Math.floor(loadProgress * BULLETS)) {
+        bullets[loadedBullets++].classList.add("loaded");
+      } else if (gameReady) {
+        clearInterval(reload);
+        showPlay();
+      }
+    }, BULLET_INTERVAL);
+
+    function showPlay() {
+      ammo.hidden = true;
+      message.hidden = true;
+      play.hidden = false;
+      play.addEventListener("click", function () {
+        loading.hidden = true;
+        canvas.focus();
+      }, { once: true });
+    }
 
     function showError(error) {
       message.textContent = "Couldn't load the game: " + error;
@@ -141,16 +179,11 @@
     script.onerror = function () { showError("the loader is missing"); };
     script.onload = function () {
       createUnityInstance(canvas, config, function (progress) {
-        barFill.style.width = (FILL_START + (FILL_END - FILL_START) * progress) / 3 + "%";
+        loadProgress = progress;
         message.textContent = "Loading... " + Math.round(progress * 100) + "%";
       }).then(function () {
-        bar.hidden = true;
-        message.hidden = true;
-        play.hidden = false;
-        play.addEventListener("click", function () {
-          loading.hidden = true;
-          canvas.focus();
-        }, { once: true });
+        loadProgress = 1;
+        gameReady = true;
       }).catch(showError);
     };
     document.body.appendChild(script);
